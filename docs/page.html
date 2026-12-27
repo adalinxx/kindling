@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kindling developer docs</title>
+<meta name="description" content="Read a seller's reputation, burn coin for a name, mine and host Kindling. Burn address format, test vector, HTTP calls and chain settings.">
+<link rel="icon" href="../icon.svg" type="image/svg+xml"><link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<div class="bar-top"><nav class="top in" aria-label="Main"><a class="logo" href="../"><img src="../icon.svg" alt="">Kindling</a><a href="../#check">Check a name</a><a href="https://lattice.build/docs/">Lattice docs</a></nav></div>
+<div class="in doc">
+<nav class="toc" aria-label="On this page"><!--toc--></nav>
+<article>
+<h1>Developer docs</h1>
+<p>Kindling is a Lattice chain, <code>Nexus/kindling</code>, with one job: to record how much coin was burned for a name. A name is a Lattice address. Its reputation is the coin burned for it, as a share of the coin burned for everyone you are choosing between.</p>
+<p>The chain has no contract and no special rules. A burn is a plain transfer to an address nobody can sign for, and a reputation is that address’s balance.</p>
+
+<!--group Start-->
+<h2 id="quickstart">Quickstart</h2>
+<p>Read what was burned for a seller. You need Node.js 22 or later, and no key or coin.</p>
+<pre><code>npm install @adalin/lattice-sdk</code></pre>
+<p>Save these two files side by side, in a folder whose <code>package.json</code> has <code>"type": "module"</code> or with the <code>.mjs</code> names shown:</p>
+{{examples/burn-address.mjs}}
+{{examples/reputation.mjs}}
+<pre><code>node reputation.mjs bafyrei…first bafyrei…second</code></pre>
+<p>It prints the coin burned for each address and its share of the total among them.</p>
+
+<h2 id="nodes">Public nodes</h2>
+<p>These serve reads over HTTPS, accept transactions, and can be called from a web page on any site.</p>
+<div class="scroll"><table><tr><th>Address</th><th>Place</th></tr>
+<tr><td><code>https://ams.testnet.lattice.build</code></td><td>Amsterdam</td></tr>
+<tr><td><code>https://lattice-testnet-apps-iad.fly.dev</code></td><td>Virginia</td></tr>
+<tr><td><code>https://77-216-182-234.sslip.io</code></td><td>Mining server</td></tr></table></div>
+<p>The first two have “testnet” in their names because they also host the test network. The <code>Nexus/kindling</code> they serve is the real chain.</p>
+<p class="warn">One operator runs all three, and account reads carry no proof. If money depends on the answer, <a href="#host">host the chain yourself</a> and read from your own node.</p>
+
+<!--group Guides-->
+<h2 id="burn-address">Burn addresses</h2>
+<p>Every name has one burn address, worked out from the name alone:</p>
+<ol>
+<li>Take the map <code>{ "domain": "lattice burn v1", "host": &lt;address&gt; }</code>, both values as text.</li>
+<li>Encode it as DAG-CBOR. Keys are ordered shortest first, so <code>host</code> comes before <code>domain</code>.</li>
+<li>Hash the bytes with SHA-256 and write the result as a CIDv1 with the <code>dag-cbor</code> codec, in base32.</li>
+</ol>
+<p>A Lattice address is normally the same kind of hash, taken of a public key. This one is the hash of something that is not a public key, so no signature can ever spend from it.</p>
+<h3>Test vector</h3>
+<div class="scroll"><table>
+<tr><th>Name</th><td><code>bafyreiey2mpyfi3k64xe7ixxjyk2uv4hvaqovezmzivccexhekxxp35fee</code></td></tr>
+<tr><th>DAG-CBOR</th><td><code>a264686f7374783b626166797265696579326d70796669336b36347865376978786a796b32757634687661716f76657a6d7a69766363657868656b787870333566656566646f6d61696e6f6c617474696365206275726e207631</code></td></tr>
+<tr><th>Burn address</th><td><code>bafyreicen2mqt72mef32rbyvq4qt7h6pkuuqmxbzq37ilje7c7wmmbx6ua</code></td></tr></table></div>
+<p>The address is the same on every Lattice chain. Only its balance on <code>Nexus/kindling</code> counts as Kindling reputation.</p>
+
+<h2 id="burn">Burn coin</h2>
+<p class="warn"><b>A burn cannot be undone.</b> Check the name first: coin burned for a mistyped address is lost, and helps nobody.</p>
+<p>Anyone can burn for any name, not only its owner. There is no minimum besides 1 whole coin, and no fractions.</p>
+<h3>From a program</h3>
+<p>The key file is the one <code>lattice key generate</code> writes, of the default Ed25519 type.</p>
+{{examples/burn.mjs}}
+<h3>From the command line</h3>
+<p>With a node of your own hosting the chain:</p>
+<pre><code>lattice tx send --root ./node-data --chain Nexus/kindling \
+  --key ./wallet.json --to &lt;burn address&gt; --amount 5000</code></pre>
+<h3>Know when it counts</h3>
+<p>The answer means that the node accepted the transaction, not that it is in a block. Ask until <code>blockHeight</code> appears:</p>
+<pre><code>curl "https://ams.testnet.lattice.build/api/transaction/&lt;transaction&gt;?chainPath=Nexus/kindling"</code></pre>
+<p>Blocks come about every ten minutes, but the gaps vary widely. A recent block can still be replaced by a competing one, so let several more follow before relying on it.</p>
+
+<h2 id="choose">Choose sellers by reputation</h2>
+<p>Draw by chance, weighted by coin burned:</p>
+{{examples/draw.mjs}}
+<ul>
+<li><b>Use the share, not the amount.</b> Under a weighted draw, splitting coin across many names gains nothing. Taking the top ten, or giving every name over some minimum an equal chance, brings fake names back.</li>
+<li><b>Never draw a name with nothing burned.</b> Names are free to make.</li>
+<li><b>Draw without repeats when you need several.</b> One owner can still hold several names, so spread the risk as if some of your picks were the same person.</li>
+<li><b>Do not let it set the price.</b> Compare prices separately, and pass over a seller who asks far more than the rest.</li>
+<li><b>Keep your own record of who failed you.</b> Kindling knows what was burned and nothing about conduct. A burn is only at risk if buyers stop hiring cheats.</li>
+</ul>
+
+<h2 id="host">Host the chain</h2>
+<p>Install a Lattice node on macOS (Apple silicon) or Linux (x86-64), following <a href="https://lattice.build/docs/run/getting-started/">Getting started</a>. With it running, add Kindling:</p>
+<pre><code>lattice child host Nexus/kindling --root ./node-data
+lattice status --root ./node-data</code></pre>
+<p>It also hosts Nexus, the parent chain, and syncs both. To read from your own machine, open a read port and start the node again:</p>
+<pre><code>lattice config set publicRead=8081 --root ./node-data
+lattice down --root ./node-data
+lattice up --root ./node-data</code></pre>
+<p>Then, from another terminal:</p>
+<pre><code>curl "http://127.0.0.1:8081/api/chain/info?chainPath=Nexus/kindling"</code></pre>
+<p>Check that <code>genesisHash</code> matches <a href="#settings">the one below</a>.</p>
+
+<h2 id="mine">Mine it</h2>
+<p>One search counts for every chain your node hosts, so you can mine Kindling alongside Nexus. Make a key, then write <code>miner.json</code> in the node’s folder:</p>
+<pre><code>lattice key generate --out ./wallet.json</code></pre>
+<pre><code>{
+  "worker": "cpu",
+  "workers": 2,
+  "recipients": {
+    "Nexus": "&lt;your address&gt;",
+    "Nexus/kindling": "&lt;your address&gt;"
+  }
+}</code></pre>
+<pre><code>lattice mine start --root ./node-data
+lattice mine status --root ./node-data</code></pre>
+<p class="warn">A chain left out of <code>recipients</code> pays its reward to nobody. List every chain you host.</p>
+<p>Settings and other mining hardware are covered in Lattice’s <a href="https://lattice.build/docs/run/mining/">mining guide</a>.</p>
+
+<!--group Reference-->
+<h2 id="http">HTTP calls</h2>
+<p>Every read takes <code>?chainPath=Nexus/kindling</code>. Without it you get Nexus, a different coin. Whole numbers come as text: parse them as big integers.</p>
+<div class="scroll"><table>
+<tr><th>Call</th><th>What you get</th></tr>
+<tr><td><code>GET /api/state/account/&lt;address&gt;</code></td><td><code>balance</code>, and <code>nonce</code>, the number its next transaction must carry</td></tr>
+<tr><td><code>GET /api/chain/info</code></td><td><code>height</code>, <code>tipCID</code>, <code>genesisHash</code>, <code>minRelayFee</code>, <code>acceptsSubmit</code></td></tr>
+<tr><td><code>GET /api/block/latest</code></td><td><code>height</code>, <code>hash</code>, <code>timestamp</code> in milliseconds, <code>rewardRecipient</code></td></tr>
+<tr><td><code>GET /api/transaction/&lt;transaction&gt;</code></td><td>Its payments, and <code>blockHeight</code> once it is in a block</td></tr>
+<tr><td><code>POST /transactions</code></td><td>Sends a signed transaction; answers with <code>transactionCID</code></td></tr></table></div>
+<h3>When a transaction is refused</h3>
+<div class="scroll"><table>
+<tr><th>Reason</th><th>What to do</th></tr>
+<tr><td><code>invalidState</code></td><td>It can never be valid as it is. Usual causes: the account has no coin, or the nonce was already used.</td></tr>
+<tr><td><code>insufficientFunds</code></td><td>Other waiting transactions already spend the coin. Try again once they are in a block.</td></tr>
+<tr><td><code>nonceAhead</code></td><td>An earlier transaction from this account is still waiting. Try again after it.</td></tr>
+<tr><td><code>belowMinRelayFee</code></td><td>Pay at least the node’s <code>minRelayFee</code>, 1 on the public nodes.</td></tr>
+<tr><td>Status <code>429</code> or <code>503</code></td><td>The node is busy. Wait a moment and send the same transaction again.</td></tr></table></div>
+<p>The full list is in Lattice’s <a href="https://lattice.build/docs/build/http-api/reads-and-transactions/">HTTP reference</a>.</p>
+
+<h2 id="settings">Chain settings</h2>
+<p>Fixed when the chain began. They cannot be changed. (<a href="../chain/kindling.json">As JSON</a>)</p>
+<div class="scroll"><table>
+<tr><th>Path</th><td><code>Nexus/kindling</code></td></tr>
+<tr><th>First block</th><td><code>bafyreiaojqgvos7d5ahynprrg2turj42zx2f3acp3qpxdpcnejmk3e6c4m</code></td></tr>
+<tr><th>Time between blocks</th><td>10 minutes on average</td></tr>
+<tr><th>New coin</th><td>1,000 a block, halving after 52,560,000 blocks, about 1,000 years</td></tr>
+<tr><th>Premine</th><td>None</td></tr>
+<tr><th>Block limits</th><td>1 MB, and 1,000 transactions</td></tr>
+<tr><th>Difficulty</th><td>Follows the miners with a half-life of 6 blocks, about an hour</td></tr>
+<tr><th>Extra rules</th><td>None</td></tr></table></div>
+
+<h2 id="supply">Supply, and why it never stops</h2>
+<p>About 52.6 million kindling are made each year, at a steady rate. Reputation is a share of what was burned, so if less were made each year, the first to burn could never be caught. At a steady rate a newcomer always can.</p>
+<div class="scroll"><table><tr><th>After</th><th>Total mined</th><th>First month’s part of it</th></tr>
+<tr><td>1 year</td><td>52.6 million</td><td>8.3%</td></tr><tr><td>5 years</td><td>263 million</td><td>1.7%</td></tr><tr><td>10 years</td><td>526 million</td><td>0.8%</td></tr></table></div>
+<p>The first blocks came faster than one every ten minutes, while the difficulty caught up with the miners.</p>
+
+<h2 id="limits">What it does not do</h2>
+<ul>
+<li><b>It does not prove honesty.</b> A burn shows that a seller gave something up. Always check the work itself.</li>
+<li><b>It does not take reputation away.</b> A burn stays after a seller cheats. Your software has to stop choosing them.</li>
+<li><b>It does not stop someone rich.</b> Whoever burns the most coin gets the most draws. Split important work across several sellers.</li>
+<li><b>It is young.</b> So far the people who started it mine it, on one server. Someone with much more computing power could replace recent blocks. This gets harder as more people mine.</li>
+<li><b>It has no index of names.</b> The chain cannot list who burned. Take the list of sellers from your market, then look each one up.</li>
+</ul>
+</article>
+</div>
+<script>
+for (const block of document.querySelectorAll(".code")) {
+  const b = document.createElement("button"); b.textContent = "Copy";
+  b.onclick = async () => { try { await navigator.clipboard.writeText(block.querySelector("code").textContent); b.textContent = "Copied"; } catch { b.textContent = "Select and copy"; } setTimeout(() => b.textContent = "Copy", 1500); };
+  block.append(b);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "maxNumberOfTransactionsPerBlock": 1000,
+  "maxStateGrowth": 1000000,
+  "maxBlockSize": 1000000,
+  "premine": 0,
+  "targetBlockTime": 600000,
+  "initialReward": 1000,
+  "halvingInterval": 52560000,
+  "halfLife": 6,
+  "wasmPolicies": []
+}
